@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>交互图片画廊</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#7c3aed; --muted:#94a3b8; --glass: rgba(255,255,255,0.04);
+      --gap:14px; --radius:12px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    body{margin:0; background:linear-gradient(180deg,var(--bg), #071021 140%); color:#e6eef6; min-height:100vh}
+    header{display:flex;align-items:center;justify-content:space-between;padding:22px;gap:12px}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:46px;height:46px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#06b6d4);display:flex;align-items:center;justify-content:center;font-weight:700;color:white}
+    h1{font-size:18px;margin:0}
+    p.lead{margin:0;color:var(--muted);font-size:13px}
+
+    .controls{display:flex;gap:10px;align-items:center}
+    .btn{background:var(--glass);border:1px solid rgba(255,255,255,0.04);padding:8px 12px;border-radius:10px;color:inherit;cursor:pointer}
+    .btn.accent{background:linear-gradient(90deg,var(--accent),#06b6d4);box-shadow:0 6px 18px rgba(124,58,237,0.18);border:0}
+    input.search{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:999px;color:inherit;outline:none;width:200px}
+
+    main{padding:0 22px 60px}
+    .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+    .filters{display:flex;gap:8px}
+
+    /* Gallery grid */
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:var(--gap)}
+    .card{position:relative;border-radius:var(--radius);overflow:hidden;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);cursor:zoom-in;transition:transform .28s ease, box-shadow .28s ease}
+    .card:hover{transform:translateY(-6px);box-shadow:0 12px 30px rgba(2,6,23,0.6)}
+    .card img{width:100%;height:100%;display:block;object-fit:cover;vertical-align:middle}
+    .meta{position:absolute;left:12px;bottom:12px;right:12px;padding:8px;border-radius:10px;background:linear-gradient(180deg, rgba(10,14,20,0.6), rgba(6,10,16,0.35));backdrop-filter: blur(6px);display:flex;justify-content:space-between;align-items:center}
+    .meta .title{font-size:14px;font-weight:600}
+    .meta .tags{font-size:12px;color:var(--muted)}
+
+    /* Modal/lightbox */
+    .lightbox{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:linear-gradient(180deg, rgba(2,6,23,0.8), rgba(2,6,23,0.94));z-index:60;padding:20px}
+    .lightbox.open{display:flex}
+    .viewer{max-width:1100px;width:100%;max-height:90vh;background:var(--card);border-radius:12px;overflow:hidden;display:grid;grid-template-columns:1fr 340px}
+    .viewer .stage{position:relative;display:flex;align-items:center;justify-content:center;background:#031021}
+    .viewer img{max-width:100%;max-height:90vh;object-fit:contain}
+    .side{padding:18px;color:var(--muted)}
+    .caption{font-size:16px;color:#e6eef6;margin-bottom:8px}
+    .controls-row{display:flex;gap:8px;align-items:center}
+    .nav-btn{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px;border-radius:8px;cursor:pointer}
+    .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+    .thumbs img{width:62px;height:40px;object-fit:cover;border-radius:6px;border:2px solid transparent;cursor:pointer}
+    .thumbs img.active{border-color:var(--accent)}
+
+    /* Empty state */
+    .empty{padding:40px;border-radius:12px;background:rgba(255,255,255,0.02);text-align:center;color:var(--muted)}
+
+    /* responsive */
+    @media (max-width:880px){
+      .viewer{grid-template-columns:1fr;max-height:95vh}
+      .side{display:none}
+      .brand h1{display:none}
+      input.search{width:120px}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">图</div>
+      <div>
+        <h1>安宇的星辰图片画廊</h1>
+        <p class="lead">漂亮 · 响应式 · 支持键盘与过滤</p>
+      </div>
+    </div>
+    <div class="controls">
+      <input class="search" placeholder="搜索标签或标题 (如: 风景)" id="search" />
+      <div class="btn" id="shuffle">随机</div>
+      <div class="btn accent" id="add">添加图片</div>
+    </div>
+  </header>
+
+  <main>
+    <section class="toolbar">
+      <div class="filters" id="filters">
+        <button class="btn" data-filter="all">全部</button>
+        <button class="btn" data-filter="landscape">风景</button>
+        <button class="btn" data-filter="city">城市</button>
+        <button class="btn" data-filter="people">人物</button>
+        <button class="btn" data-filter="abstract">抽象</button>
+      </div>
+    </section>
+
+    <section id="gallery" class="grid" aria-live="polite">
+      <!-- JS will render cards here -->
+    </section>
+
+    <div id="empty" class="empty" style="display:none">没有匹配的图片 — 尝试清除筛选或搜索其他关键词</div>
+  </main>
+
+  <!-- Lightbox -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-hidden="true">
+    <div class="viewer" role="document">
+      <div class="stage">
+        <button class="nav-btn" id="prev" title="上一张">◀</button>
+        <img id="viewImg" src="" alt="">
+        <button class="nav-btn" id="next" title="下一张">▶</button>
+      </div>
+      <aside class="side">
+        <div class="caption" id="viewTitle">标题</div>
+        <div class="desc" id="viewDesc">描述文本 - 可以放作者、拍摄时间或来源</div>
+        <div class="controls-row">
+          <button class="btn" id="download">下载</button>
+          <button class="btn" id="close">关闭</button>
+        </div>
+        <div class="thumbs" id="thumbs"></div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    /* 数据数组: 修改或从后台加载都可以 */
+    const data = [
+      {id:1,title:'极光山谷',tags:['landscape'],src:'https://images.unsplash.com/photo-1501785888041-af3ef285b470?q=80&w=1600&auto=format&fit=crop&ixlib=rb-4.0.3&s=1'},
+      {id:2,title:'霓虹城市',tags:['city'],src:'https://images.unsplash.com/photo-1508057198894-247b23fe5ade?q=80&w=1600&auto=format&fit=crop&ixlib=rb-4.0.3&s=2'},
+      {id:3,title:'静谧海岸',tags:['landscape'],src:'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?q=80&w=1600&auto=format&fit=crop&ixlib=rb-4.0.3&s=3'},
+      {id:4,title:'现代人像',tags:['people'],src:'https://images.unsplash.com/photo-1544005313-94ddf0286df2?q=80&w=1600&auto=format&fit=crop&ixlib=rb-4.0.3&s=4'},
+      {id:5,title:'未来构造',tags:['abstract','city'],src:'https://images.unsplash.com/photo-1496307042754-b4aa456c4a2d?q=80&w=1600&auto=format&fit=crop&ixlib=rb-4.0.3&s=5'},
+      {id:6,title:'晨间小镇',tags:['city','landscape'],src:'https://images.unsplash.com/photo-1482192505345-5655af888cc4?q=80&w=1600&auto=format&fit=crop&ixlib=rb-4.0.3&s=6'},
+      {id:7,title:'抽象色块',tags:['abstract'],src:'https://images.unsplash.com/photo-1506696223816-1d1d2f6b5a64?q=80&w=1600&auto=format&fit=crop&ixlib=rb-4.0.3&s=7'}
+    ];
+
+    // State
+    let state = {items: [...data],filter:'all',query:'',index:0};
+
+    const gallery = document.getElementById('gallery');
+    const empty = document.getElementById('empty');
+    const lightbox = document.getElementById('lightbox');
+    const viewImg = document.getElementById('viewImg');
+    const viewTitle = document.getElementById('viewTitle');
+    const viewDesc = document.getElementById('viewDesc');
+    const thumbs = document.getElementById('thumbs');
+
+    function render(){
+      const filtered = state.items.filter(i => (state.filter === 'all' || i.tags.includes(state.filter)) && (state.query === '' || (i.title+ ' ' + i.tags.join(' ')).toLowerCase().includes(state.query)));
+      gallery.innerHTML = '';
+      if(filtered.length === 0){ empty.style.display='block'; return }
+      empty.style.display='none';
+      for(const item of filtered){
+        const card = document.createElement('div'); card.className='card'; card.setAttribute('data-id',item.id);
+        card.innerHTML = `<img loading="lazy" src="${item.src}" alt="${item.title}"><div class="meta"><div><div class="title">${item.title}</div><div class="tags">${item.tags.join(' · ')}</div></div><div style=\"opacity:.9;font-size:12px\">🔍</div></div>`;
+        card.onclick = ()=>openLightbox(filtered.indexOf(item), filtered);
+        gallery.appendChild(card);
+      }
+    }
+
+    function openLightbox(idx, list){
+      state.index = idx; state.currentList = list;
+      const item = list[idx];
+      viewImg.src = item.src; viewImg.alt = item.title; viewTitle.textContent = item.title; viewDesc.textContent = `标签: ${item.tags.join(', ')} · 图片ID: ${item.id}`;
+      renderThumbs(list, idx);
+      lightbox.classList.add('open'); lightbox.setAttribute('aria-hidden','false');
+      // focus for keyboard
+      document.addEventListener('keydown', onKey)
+    }
+
+    function closeLightbox(){ lightbox.classList.remove('open'); lightbox.setAttribute('aria-hidden','true'); document.removeEventListener('keydown', onKey) }
+
+    function onKey(e){ if(e.key === 'Escape') closeLightbox(); if(e.key==='ArrowRight') next(); if(e.key==='ArrowLeft') prev(); }
+
+    function next(){ const list = state.currentList; state.index = (state.index+1)%list.length; updateView(list[state.index]); }
+    function prev(){ const list = state.currentList; state.index = (state.index-1+list.length)%list.length; updateView(list[state.index]); }
+    function updateView(item){ viewImg.src = item.src; viewImg.alt = item.title; viewTitle.textContent = item.title; viewDesc.textContent = `标签: ${item.tags.join(', ')} · 图片ID: ${item.id}`; highlightThumb(item.id); }
+
+    function renderThumbs(list, activeIdx){ thumbs.innerHTML=''; list.forEach((it, i)=>{ const t = document.createElement('img'); t.src = it.src; t.alt = it.title; if(i===activeIdx) t.classList.add('active'); t.onclick = ()=>{ state.index = i; updateView(it); }; thumbs.appendChild(t) }) }
+
+    function highlightThumb(id){ [...thumbs.children].forEach(t=> t.classList.toggle('active', t.src.includes(`photo-`)? t.src.includes(`photo-${id}`) : t.src.includes('')) ); }
+
+    // Controls
+    document.getElementById('close').onclick = closeLightbox;
+    document.getElementById('next').onclick = next;
+    document.getElementById('prev').onclick = prev;
+    document.getElementById('download').onclick = ()=>{ const a = document.createElement('a'); a.href = viewImg.src; a.download = viewImg.alt || 'image'; a.click(); }
+
+    // Filters
+    document.getElementById('filters').addEventListener('click', e=>{
+      if(e.target && e.target.dataset && e.target.dataset.filter){ state.filter = e.target.dataset.filter; render(); }
+    })
+
+    // Search
+    document.getElementById('search').addEventListener('input', e=>{ state.query = e.target.value.trim().toLowerCase(); render(); })
+
+    // Shuffle
+    document.getElementById('shuffle').addEventListener('click', ()=>{ for(let i=state.items.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[state.items[i],state.items[j]]=[state.items[j],state.items[i]]} render(); })
+
+    // Add (demo: prompt for an image URL)
+    document.getElementById('add').addEventListener('click', ()=>{
+      const url = prompt('请输入图片 URL（示例可用 Unsplash）');
+      if(!url) return; const id = Date.now(); state.items.unshift({id,title:'新图片 '+id,tags:['abstract'],src:url}); render();
+    })
+
+    // Close when clicking outside
+    lightbox.addEventListener('click', e=>{ if(e.target === lightbox) closeLightbox(); })
+
+    // Initial render
+    render();
+  </script>
+</body>
+</html>
